@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cloud Clipboard Dashboard</title>
+    <style>
+        :root {
+            --primary-color: #4F46E5;
+            --bg-color: #F3F4F6;
+            --card-bg: #FFFFFF;
+            --text-main: #1F2937;
+            --text-muted: #6B7280;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            width: 100%;
+            max-width: 600px;
+            background-color: var(--card-bg);
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            padding: 24px;
+        }
+        h2 { margin-top: 0; font-size: 1.5rem; border-bottom: 2px solid var(--bg-color); padding-bottom: 10px; }
+        .input-group { display: flex; gap: 10px; margin-bottom: 24px; }
+        input[type="text"] { flex-grow: 1; padding: 10px 14px; border: 1px solid #D1D5DB; border-radius: 6px; font-size: 1rem; }
+        input[type="text"]:focus { outline: none; border-color: var(--primary-color); }
+        button { background-color: var(--primary-color); color: white; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; transition: background-color 0.2s; }
+        button:hover { background-color: #4338CA; }
+        .clipboard-list { list-style: none; padding: 0; margin: 0; }
+        .clipboard-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background-color: var(--bg-color); border-radius: 8px; margin-bottom: 10px; }
+        .item-text { word-break: break-all; margin-right: 15px; font-size: 0.95rem; }
+        .action-buttons { display: flex; gap: 8px; }
+        
+        .btn-copy { background-color: #10B981; }
+        .btn-copy:hover { background-color: #059669; }
+        
+        /* Mengembalikan gaya tombol hapus */
+        .btn-delete { background-color: #EF4444; }
+        .btn-delete:hover { background-color: #DC2626; }
+        
+        #toast {
+            visibility: hidden; min-width: 250px; background-color: #333; color: #fff; text-align: center;
+            border-radius: 6px; padding: 12px; position: fixed; z-index: 1; bottom: 30px; left: 50%;
+            transform: translateX(-50%);
+        }
+        #toast.show { visibility: visible; animation: fadein 0.5s, fadeout 0.5s 2.5s; }
+        @keyframes fadein { from {bottom: 0; opacity: 0;} to {bottom: 30px; opacity: 1;} }
+        @keyframes fadeout { from {bottom: 30px; opacity: 1;} to {bottom: 0; opacity: 0;} }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h2>☁️ Cloud Clipboard</h2>
+        
+        <div class="input-group">
+            <input type="text" id="manualInput" placeholder="Ketik atau paste teks di sini untuk disimpan ke cloud...">
+            <button onclick="addManualItem()">Simpan</button>
+        </div>
+
+        <ul class="clipboard-list" id="clipboardList">
+            </ul>
+    </div>
+
+    <div id="toast">Notifikasi</div>
+
+    <script>
+        const API_URL = '/api/clipboard';
+
+        async function loadData() {
+            try {
+                const res = await fetch(API_URL);
+                if (!res.ok) throw new Error("Server menolak koneksi");
+                
+                const data = await res.json();
+                const list = document.getElementById('clipboardList');
+                list.innerHTML = ''; 
+                
+                data.forEach(item => {
+                    list.innerHTML += `
+                        <li class="clipboard-item">
+                            <span class="item-text">${item.text}</span>
+                            <div class="action-buttons">
+                                <button class="btn-copy" onclick="copyText('${item.text.replace(/'/g, "\\'")}')">Copy</button>
+                                <button class="btn-delete" onclick="deleteItem(${item.id})">Hapus</button>
+                            </div>
+                        </li>
+                    `;
+                });
+            } catch (error) {
+                console.error(error);
+                showToast("Koneksi gagal. Pastikan server Node.js menyala.");
+            }
+        }
+
+        async function addManualItem() {
+            const input = document.getElementById('manualInput');
+            const text = input.value.trim();
+            if (!text) return;
+
+            try {
+                await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text: text })
+                });
+                input.value = '';
+                showToast("Teks tersimpan di server!");
+                loadData(); 
+            } catch (error) {
+                showToast("Gagal menyimpan teks.");
+            }
+        }
+
+        // Fungsi baru untuk menghapus data berdasarkan ID
+        async function deleteItem(id) {
+            try {
+                await fetch(`${API_URL}/${id}`, {
+                    method: 'DELETE'
+                });
+                showToast("Teks berhasil dihapus!");
+                loadData(); // Segarkan tampilan setelah berhasil dihapus
+            } catch (error) {
+                showToast("Gagal menghapus teks.");
+            }
+        }
+
+        function copyText(text) {
+            navigator.clipboard.writeText(text).then(() => {
+                showToast("Teks berhasil disalin!");
+            }).catch(err => {
+                showToast("Gagal menyalin teks.");
+            });
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById("toast");
+            toast.innerText = message;
+            toast.className = "show";
+            setTimeout(function(){ toast.className = toast.className.replace("show", ""); }, 3000);
+        }
+
+        window.onload = loadData;
+    </script>
+</body>
+</html>
